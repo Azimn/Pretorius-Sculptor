@@ -1,0 +1,15 @@
+vendor/
+runs/
+exports/
+checkpoints/
+models/
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pt
+*.pth
+*.safetensors
+*.gguf
+private_data/
