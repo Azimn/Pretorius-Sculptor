@@ -2,7 +2,7 @@
 
 Persona-specific structural specialization of lightweight language models for believable conversational characters.
 
-**Status: 0.1.0 research bootstrap. No trained model or completed reproduction yet.**
+**Status: 0.1.1 partial upstream validation. Full Llama 3.2 3B smoke test blocked; no trained model or completed reproduction yet.**
 
 The objective is to produce the smallest practical local conversational model capable of portraying Doctor Septimus Pretorius convincingly. Conversation quality is the primary criterion; cognitive simulation is a separate concern. Existing Pretorius repositories remain unchanged.
 
@@ -14,7 +14,7 @@ Use upstream unchanged first. The public source includes rewriting, divergence s
 
 ## Start here
 
-Read [DESIGN_SPEC.md](DESIGN_SPEC.md) and [REPRODUCTION.md](REPRODUCTION.md). Run the upstream smoke test before modifying its code. Record outputs and failures. A successful smoke test does not demonstrate mask training or conversational competence.
+Read [NEXT_STEPS.md](NEXT_STEPS.md), [DESIGN_SPEC.md](DESIGN_SPEC.md) and [REPRODUCTION.md](REPRODUCTION.md). The [initial execution report](evidence/2026-12-09-upstream-preflight.md) records the prior component-level tests and limitations. On an authorized CUDA workstation, follow the reproduction setup and run `bash scripts/run_upstream_smoke.sh` from this repository. The wrapper is orchestration only; it has not yet been runtime-tested. Track the active gate in [issue #1](https://github.com/Azimn/Pretorius-Sculptor/issues/1). Run the upstream smoke test before modifying its code. Record outputs and failures. A successful smoke test does not demonstrate mask training or conversational competence.
 
 The project targets offline inference; training and evaluation may use separate compute. No paid API should be necessary for deployed conversation.
 
