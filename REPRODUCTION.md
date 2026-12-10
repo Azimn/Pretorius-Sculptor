@@ -14,7 +14,17 @@ conda activate persona-pruner
 ```
 
 ## 2. Original custom-persona smoke test
-Use the example from upstream README unchanged:
+From the Sculptor root in the activated environment, first verify the dense checkpoint, then run the wrapper:
+
+```bash
+mkdir -p runs
+python scripts/verify_dense_reference.py > runs/dense-reference.json 2> runs/dense-reference.stderr.log
+bash scripts/run_upstream_smoke.sh
+```
+
+The wrapper records separate stdout and stderr, exit status and duration. Once model access succeeds, it also samples device-wide GPU memory once per second. Preserve the run directory to review the upstream stage logs and artifacts. On Windows, clone the vendor checkout from WSL so upstream shell scripts retain LF line endings.
+
+The wrapper uses the example from the upstream README:
 ```bash
 PERSONA_TEXT="Age: 44, sex: Male, location: North America, occupation: financial analyst, lifestyle: disciplined and community-oriented, values long-term planning, practical risk management, financial literacy, health-conscious routines, and meaningful travel, communication style: concise, analytical, warm, and advice-oriented." \
 GENERIC_DATA=data/generic_instruction_data.example.json \
@@ -35,4 +45,4 @@ python scripts/export_pruned_model.py --base-model meta-llama/Llama-3.2-3B-Instr
 Reload and verify model shapes and generation before using upstream evaluation. Upstream judge requires an API key; offline evaluation is a separate option. Preserve original benchmark and note any deviations.
 
 ## 4. Evidence
-A smoke test, export test and mask-learning reproduction are separate milestones. Record failed attempts and exact upstream revision. No experiment has been executed in this repository as of initialization.
+A smoke test, export test and mask-learning reproduction are separate milestones. Record failed attempts and exact upstream revision. See the [local reproduction report](evidence/2026-12-10-local-wsl.md) for executed checks and current blockers.
