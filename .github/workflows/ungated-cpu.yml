@@ -31,7 +31,9 @@ jobs:
           python -m unittest discover -s tests -v
           bash tests/test_smoke_failure.sh
       - name: Execute real public model variant
+        shell: bash
         run: |
+          set -o pipefail
           mkdir -p runs
           python -m scripts.run_ungated_cpu runs/ungated-cpu 2>&1 | tee runs/console.log
       - name: Retain actual evidence including failures
