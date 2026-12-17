@@ -8,17 +8,42 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$ROOT/runs"
 OUT="$(mktemp -d "$ROOT/runs/upstream-smoke-$STAMP-XXXXXX")"
 SECONDS=0
-exec > >(tee "$OUT/stdout.log") 2> >(tee "$OUT/stderr.log" >&2)
+umask 077
 gpu_sampler=
-finish() {
-    local status=$?
+cleanup_gpu() {
     if [[ -n "$gpu_sampler" ]]; then
         kill "$gpu_sampler" 2>/dev/null || true
         wait "$gpu_sampler" 2>/dev/null || true
     fi
-    printf 'exit_status=%s\nduration_seconds=%s\n' "$status" "$SECONDS" > "$OUT/result.txt"
 }
-trap finish EXIT
+run_smoke() {
+trap cleanup_gpu EXIT
+# Remove inherited overrides to reproduce the README defaults.
+unset PERSONA_FILE REFERENCE_PERSONAS GENERATOR_BACKEND GENERATOR_BATCH_SIZE \
+    SCORER_BATCH_SIZE TOPK_INDICES BASE_MODEL REWRITE_TENSOR_PARALLEL_SIZE \
+    REWRITE_MAX_TOKENS REWRITE_MAX_INPUT_LEN REWRITE_TEMPERATURE \
+    VLLM_GPU_MEMORY_UTILIZATION VLLM_MAX_MODEL_LEN
+cat > "$OUT/settings.txt" <<'SETTINGS'
+upstream_revision=7a5d4512a4f63aa329008f7a36c410b95fbcc6d2
+model=meta-llama/Llama-3.2-3B-Instruct
+scorer=meta-llama/Llama-3.2-3B-Instruct
+backend=vllm
+rewrite_gpu_ids=0
+scorer_gpu_id=0
+max_examples=2
+train_limit=2
+condition_answer=0
+generator_batch_size=1
+scorer_batch_size=128
+rewrite_max_tokens=2048
+rewrite_max_input_len=2048
+rewrite_temperature=1.0
+vllm_gpu_memory_utilization=0.9
+vllm_max_model_len=2048
+generator_seed=42
+scorer_seed=42
+mask_export=disabled
+SETTINGS
 echo "Run directory: $OUT"
 echo "UTC $STAMP"
 python - <<'PY'
@@ -40,6 +65,7 @@ for i in range(torch.cuda.device_count()):
     p = torch.cuda.get_device_properties(i)
     print("GPU:", i, p.name, p.total_memory)
 PY
+python -m pip list --format=json > "$OUT/packages.json"
 if [[ ! -d "$UPSTREAM/.git" ]]; then
     mkdir -p "$ROOT/vendor"
     git clone https://github.com/jsu-kim/Persona-Pruner.git "$UPSTREAM"
@@ -69,26 +95,24 @@ REWRITE_MODEL=meta-llama/Llama-3.2-3B-Instruct \
 SCORER_MODEL=meta-llama/Llama-3.2-3B-Instruct \
 REWRITE_GPU_IDS=0 GPU_ID=0 CONDITION_ANSWER=0 MAX_EXAMPLES=2 TRAIN_LIMIT=2 \
 WORK_DIR="$OUT/artifacts" bash scripts/run_custom_persona_pipeline.sh
-python - "$OUT/artifacts" <<'PY'
-import json, math, hashlib, sys
-from pathlib import Path
-p=Path(sys.argv[1])
-chat=json.loads((p/"chatml/custom.json").read_text())["train"]
-scores=json.loads((p/"scores/custom_divergence.json").read_text())
-selection=json.loads((p/"selected/custom_top_2.json").read_text())
-selected=selection["train"]
-assert len(chat)==len(scores)==len(selected)==2
-assert all([m["role"] for m in row]==["system","user","assistant"] and row[2]["content"].strip() for row in chat)
-assert all(math.isfinite(s["divergence_score"]) for s in scores)
-assert {r[1]["content"] for r in chat}=={s["question"] for s in scores}=={r[1]["content"] for r in selected}
-chats_by_question = {row[1]["content"]: row for row in chat}
-scores_by_question = {row["question"]: row for row in scores}
-assert len(chats_by_question) == 2
-assert selected == [chats_by_question[row[1]["content"]] for row in selected]
-assert selection["selection_scores"]["train"] == [scores_by_question[row[1]["content"]] for row in selected]
-for f in sorted(p.rglob("*")):
-    if f.is_file():
-        print(hashlib.sha256(f.read_bytes()).hexdigest(),f.relative_to(p))
-print("PASS: upstream data-preparation artifact checks; not mask training or roleplay qualification.")
-PY
-echo "Review logs and rewrites in $OUT before publishing sanitized evidence."
+python "$ROOT/scripts/validate_smoke.py" "$OUT/artifacts"
+test "$(git rev-parse HEAD)" = "$PIN"
+test -z "$(git status --porcelain)"
+echo "Review raw logs and both answers before accepting Gate A."
+}
+
+# Use synchronous file redirection so the manifest hashes complete logs.
+# The child exits on its first error; the parent always records its status.
+set +e
+( set -e; run_smoke ) > "$OUT/stdout.log" 2> "$OUT/stderr.log"
+status=$?
+set -e
+printf 'exit_status=%s\nduration_seconds=%s\n' "$status" "$SECONDS" > "$OUT/result.txt"
+(
+    cd "$OUT"
+    find . -type f ! -path './manifest.sha256' -print0 | sort -z | xargs -0 sha256sum > manifest.sha256
+)
+printf 'Run directory: %s\nExit status: %s\n' "$OUT" "$status"
+cat "$OUT/stdout.log"
+cat "$OUT/stderr.log" >&2
+exit "$status"
