@@ -1,0 +1,48 @@
+name: Ungated CPU reproduction variant
+on:
+  push:
+    branches: [research/ungated-cpu-smoke]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      HF_HUB_DISABLE_XET: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pin upstream
+        run: |
+          git clone https://github.com/jsu-kim/Persona-Pruner.git vendor/Persona-Pruner
+          git -C vendor/Persona-Pruner checkout --detach 7a5d4512a4f63aa329008f7a36c410b95fbcc6d2
+      - name: Install CPU runtime
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install transformers==4.57.3 accelerate==1.12.0 huggingface-hub==0.36.0 tqdm numpy
+      - name: Test validator and failure capture
+        run: |
+          python -m unittest discover -s tests -v
+          bash tests/test_smoke_failure.sh
+      - name: Execute real public model variant
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p runs
+          python -m scripts.run_ungated_cpu runs/ungated-cpu 2>&1 | tee runs/console.log
+      - name: Retain actual evidence including failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ungated-cpu-evidence
+          path: |
+            runs/ungated-cpu/
+            runs/console.log
+          if-no-files-found: warn
+          retention-days: 7
